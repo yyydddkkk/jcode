@@ -651,6 +651,8 @@ impl BackgroundTaskManager {
         let output_path = self.output_dir.join(format!("{}.output", task_id));
         let status_path = self.output_dir.join(format!("{}.status.json", task_id));
 
+        let _ = std::fs::write(&output_path, "");
+
         let initial_status = TaskStatusFile {
             task_id: task_id.clone(),
             tool_name: tool_name.to_string(),

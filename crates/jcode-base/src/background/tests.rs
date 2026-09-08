@@ -5,6 +5,45 @@ use tempfile::tempdir;
 use tokio::time::{Duration, sleep};
 
 #[tokio::test]
+async fn adopted_task_output_exists_while_running() -> Result<()> {
+    let tmp = tempdir()?;
+    let manager = BackgroundTaskManager::with_output_dir(tmp.path().to_path_buf());
+    let (finish_tx, finish_rx) = tokio::sync::oneshot::channel();
+    let handle = tokio::spawn(async move {
+        finish_rx.await?;
+        Ok(jcode_tool_types::ToolOutput::new("adopted output"))
+    });
+    let info = manager
+        .adopt_with_options("bash", None, "session-test", false, false, handle)
+        .await;
+
+    assert_eq!(
+        manager.status(&info.task_id).await.unwrap().status,
+        BackgroundTaskStatus::Running
+    );
+    assert_eq!(manager.output(&info.task_id).await, Some(String::new()));
+    assert!(info.output_file.is_file());
+
+    finish_tx.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            if manager.status(&info.task_id).await.unwrap().status
+                == BackgroundTaskStatus::Completed
+            {
+                break;
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await?;
+    assert_eq!(
+        manager.output(&info.task_id).await.as_deref(),
+        Some("adopted output")
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn spawn_with_notify_emits_started_ui_activity() -> Result<()> {
     let tmp = tempdir()?;
     let manager = BackgroundTaskManager::with_output_dir(tmp.path().to_path_buf());
