@@ -1959,6 +1959,9 @@ impl Tool for CommunicateTool {
     }
 
     fn parameters_schema(&self) -> Value {
+        // Advertise one spelling per operation/argument. Legacy dm/broadcast/
+        // channel/start_task and target_session/initial_message remain accepted
+        // by execute/CommunicateInput for persisted calls and older clients.
         let mut schema = json!({
             "type": "object",
             "required": ["action"],
@@ -1966,11 +1969,11 @@ impl Tool for CommunicateTool {
                 "intent": super::intent_schema_property(),
                 "action": {
                     "type": "string",
-                    "enum": ["share", "share_append", "read", "message", "broadcast", "dm", "channel", "list", "list_channels", "channel_members",
+                    "enum": ["share", "share_append", "read", "message", "list", "list_channels", "channel_members",
                              "propose_plan", "approve_plan", "reject_plan", "spawn", "stop", "assign_role",
                              "status", "report", "plan_status", "summary", "read_context", "resync_plan", "assign_task", "assign_next", "fill_slots", "run_plan", "cleanup",
                              "task_graph", "expand_node", "complete_node", "inject_gap",
-                             "start", "start_task", "wake", "resume", "retry", "reassign", "replace", "salvage",
+                             "start", "wake", "resume", "retry", "reassign", "replace", "salvage",
                              "subscribe_channel", "unsubscribe_channel", "await_members", "list_models"],
                     "description": "Action. spawn requires label and should include prompt. list_models shows available models/routes."
                 },
@@ -2003,7 +2006,7 @@ impl Tool for CommunicateTool {
                 },
                 "to_session": {
                     "type": "string",
-                    "description": "Session ID or unique friendly name of one agent. Alias of target_session."
+                    "description": "Session ID or unique friendly name for messaging or management actions."
                 },
                 "channel": {
                     "type": "string",
@@ -2011,10 +2014,6 @@ impl Tool for CommunicateTool {
                 },
                 "proposer_session": { "type": "string" },
                 "reason": { "type": "string" },
-                "target_session": {
-                    "type": "string",
-                    "description": "Session ID or unique friendly name for management actions. Alias of to_session."
-                },
                 "role": {
                     "type": "string",
                     "enum": ["agent", "coordinator"]
@@ -2031,10 +2030,6 @@ impl Tool for CommunicateTool {
                 "prompt": {
                     "type": "string",
                     "description": "Initial task/instructions for spawn. Spawning without it creates an idle agent."
-                },
-                "initial_message": {
-                    "type": "string",
-                    "description": "Alias of prompt for spawn; wins when both are set."
                 },
                 "limit": {
                     "type": "integer",
@@ -2060,7 +2055,7 @@ impl Tool for CommunicateTool {
                 },
                 "model": {
                     "type": "string",
-                    "description": "Model for newly spawned workers (spawn, assign_task, assign_next, fill_slots, run_plan), e.g. 'gpt-6-astra' or 'openai-api:gpt-5.6-luna'. Overrides agents.swarm_model. Omit to use that default or inherit the coordinator if unset. Use 'inherit' to force the coordinator's model and route. Does not change reused workers. See list_models."
+                    "description": "New workers only: model or route:model; inherit pins parent route. Defaults: see list_models."
                 },
                 "effort": {
                     "type": "string",
@@ -2114,7 +2109,7 @@ impl Tool for CommunicateTool {
                 "delivery": {
                     "type": "string",
                     "enum": ["notify", "interrupt", "wake"],
-                    "description": "Optional delivery mode for dm/channel messaging."
+                    "description": "Delivery mode for message (direct/channel)."
                 },
                 "plan_items": {
                     "type": "array",

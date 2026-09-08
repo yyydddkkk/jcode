@@ -32,6 +32,98 @@ impl Drop for TestHomeGuard {
 
 struct MockProvider;
 
+#[tokio::test]
+async fn optional_tool_catalog_discovers_and_dispatches_real_read_only_tool() {
+    let _guard = crate::storage::lock_test_env();
+    let temp = tempfile::tempdir().unwrap();
+    let _home = TestHomeGuard::new(temp.path());
+    let registry = Registry::new(Arc::new(MockProvider)).await;
+    let mut ctx = mcp_test_context(temp.path());
+    ctx.session_id = "optional-catalog-real".to_string();
+    let list = registry
+        .execute(
+            "tool_catalog",
+            serde_json::json!({"action":"list"}),
+            ctx.clone(),
+        )
+        .await
+        .unwrap();
+    assert!(list.output.contains("side_panel"));
+    let schema = registry
+        .execute(
+            "tool_catalog",
+            serde_json::json!({"action":"describe","name":"side_panel"}),
+            ctx.clone(),
+        )
+        .await
+        .unwrap();
+    assert!(schema.output.contains("input_schema"));
+    let args = serde_json::json!({"action":"status","intent":"Inspect side panel"});
+    let direct = registry
+        .execute("side_panel", args.clone(), ctx.clone())
+        .await
+        .unwrap();
+    let forwarded = registry.execute("tool_catalog", serde_json::json!({"action":"call","name":"side_panel","arguments_json":args.to_string()}), ctx.clone()).await.unwrap();
+    assert_eq!(direct.output, forwarded.output);
+    for (name, arguments) in [
+        ("bash", "{}"),
+        ("tool_catalog", "{}"),
+        ("side_panel", "[]"),
+        ("side_panel", "not json"),
+    ] {
+        assert!(
+            registry
+                .execute(
+                    "tool_catalog",
+                    serde_json::json!({"action":"call","name":name,"arguments_json":arguments}),
+                    ctx.clone()
+                )
+                .await
+                .is_err()
+        );
+    }
+}
+
+#[tokio::test]
+async fn optional_tool_catalog_does_not_bypass_session_policy() {
+    let _guard = crate::storage::lock_test_env();
+    let registry = Registry::new(Arc::new(MockProvider)).await;
+    let mut ctx = mcp_test_context(std::path::Path::new("."));
+    ctx.session_id = "optional-catalog-policy".to_string();
+    let _policy = register_session_tool_policy(
+        &ctx.session_id,
+        Some(
+            ["tool_catalog".to_string(), "gmail".to_string()]
+                .into_iter()
+                .collect(),
+        ),
+        ["gmail".to_string()].into_iter().collect(),
+    );
+    let list = registry
+        .execute(
+            "tool_catalog",
+            serde_json::json!({"action":"list"}),
+            ctx.clone(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(list.output, "[]");
+    for name in ["gmail", "side_panel", "browser"] {
+        for action in ["describe", "call"] {
+            assert!(
+                registry
+                    .execute(
+                        "tool_catalog",
+                        serde_json::json!({"action":action,"name":name,"arguments_json":"{}"}),
+                        ctx.clone()
+                    )
+                    .await
+                    .is_err()
+            );
+        }
+    }
+}
+
 #[async_trait]
 impl Provider for MockProvider {
     async fn complete(

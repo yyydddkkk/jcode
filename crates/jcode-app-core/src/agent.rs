@@ -192,6 +192,7 @@ pub struct Agent {
     mcp_tools_mode: crate::config::McpToolsMode,
     /// Auto-mode token estimate above which MCP definitions are deferred.
     mcp_tools_token_threshold: usize,
+    defer_optional_tools: bool,
     /// Provider-specific session ID for conversation resume (e.g., Claude Code CLI session)
     provider_session_id: Option<String>,
     /// Last upstream provider (OpenRouter) observed for this session
@@ -314,6 +315,7 @@ impl Agent {
             _tool_policy_registration: tool_policy_registration,
             mcp_tools_mode: tool_config.mcp_tools,
             mcp_tools_token_threshold: tool_config.mcp_tools_token_threshold,
+            defer_optional_tools: tool_config.defer_optional_tools,
             provider_session_id: None,
             last_upstream_provider: None,
             last_connection_type: None,

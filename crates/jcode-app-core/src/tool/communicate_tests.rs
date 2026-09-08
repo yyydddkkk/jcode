@@ -1248,16 +1248,12 @@ fn schema_advertises_supported_swarm_fields() {
     assert!(props.contains_key("to_session"));
     assert_eq!(
         props["to_session"]["description"],
-        json!("Session ID or unique friendly name of one agent. Alias of target_session.")
+        json!("Session ID or unique friendly name for messaging or management actions.")
     );
     assert!(props.contains_key("channel"));
     assert!(props.contains_key("proposer_session"));
     assert!(props.contains_key("reason"));
-    assert!(props.contains_key("target_session"));
-    assert_eq!(
-        props["target_session"]["description"],
-        json!("Session ID or unique friendly name for management actions. Alias of to_session.")
-    );
+    assert!(!props.contains_key("target_session"));
     assert!(props.contains_key("role"));
     assert!(props.contains_key("prompt"));
     assert!(props.contains_key("working_dir"));
@@ -1278,7 +1274,7 @@ fn schema_advertises_supported_swarm_fields() {
     assert!(props.contains_key("wake"));
     assert!(props.contains_key("delivery"));
     assert!(props.contains_key("plan_items"));
-    assert!(props.contains_key("initial_message"));
+    assert!(!props.contains_key("initial_message"));
     assert!(props.contains_key("force"));
     assert!(props.contains_key("retain_agents"));
     assert!(props.contains_key("background"));
@@ -1326,7 +1322,7 @@ fn schema_advertises_supported_swarm_fields() {
             .contains(&json!("start"))
     );
     assert!(
-        schema["properties"]["action"]["enum"]
+        !schema["properties"]["action"]["enum"]
             .as_array()
             .expect("action enum")
             .contains(&json!("start_task"))
@@ -1360,6 +1356,59 @@ fn schema_advertises_supported_swarm_fields() {
             .as_array()
             .expect("action enum")
             .contains(&json!("salvage"))
+    );
+}
+
+#[tokio::test]
+async fn compact_swarm_schema_keeps_legacy_actions_executable() {
+    let tool = CommunicateTool::new();
+    let schema = tool.parameters_schema();
+    let actions = schema["properties"]["action"]["enum"].as_array().unwrap();
+    for action in ["dm", "broadcast", "channel", "start_task"] {
+        assert!(!actions.contains(&json!(action)));
+        let ctx = ToolContext {
+            session_id: "compact-swarm-schema-test".to_string(),
+            message_id: "test".to_string(),
+            tool_call_id: "test".to_string(),
+            working_dir: None,
+            stdin_request_tx: None,
+            graceful_shutdown_signal: None,
+            execution_mode: ToolExecutionMode::Direct,
+        };
+        // No network: each recognized legacy action validates required args
+        // before sending. Unknown actions would fail with a different error.
+        let error = tool
+            .execute(json!({"action":action}), ctx)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("is required"), "{action}: {error}");
+        assert!(!error.contains("Unknown action"));
+    }
+    for action in [
+        "message",
+        "start",
+        "spawn",
+        "task_graph",
+        "expand_node",
+        "complete_node",
+        "inject_gap",
+        "run_plan",
+        "await_members",
+    ] {
+        assert!(actions.contains(&json!(action)), "missing {action}");
+    }
+    assert!(
+        crate::util::estimate_tokens(
+            schema["properties"]["model"]["description"]
+                .as_str()
+                .unwrap()
+        ) <= 25
+    );
+    println!(
+        "Compact swarm schema: {} serialized bytes, {} actions",
+        serde_json::to_vec(&schema).unwrap().len(),
+        actions.len()
     );
 }
 

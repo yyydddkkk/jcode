@@ -489,6 +489,10 @@ impl Agent {
         }
         Self::apply_selfdev_tool_surface(&mut tools, self.session.is_canary);
         self.apply_mcp_tool_exposure(&mut tools);
+        crate::tool::tool_catalog::apply_exposure(
+            &mut tools,
+            self.defer_optional_tools && self.allowed_tools.is_none(),
+        );
         tools
     }
 

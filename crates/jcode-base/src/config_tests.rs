@@ -462,6 +462,7 @@ fn tool_config_defaults_to_full_toolset() {
     assert!(selection.allowed_tools.is_none());
     assert!(selection.disabled_tools.is_empty());
     assert_eq!(config.mcp_tools, McpToolsMode::Auto);
+    assert!(config.defer_optional_tools);
     assert_eq!(config.mcp_tools_token_threshold, 8_000);
 }
 

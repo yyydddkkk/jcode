@@ -643,6 +643,9 @@ pub struct ToolConfig {
     pub disabled: Vec<String>,
     /// Disable all built-in tools unless `enabled` is provided.
     pub disable_base_tools: bool,
+    /// Expose optional built-ins through tool_catalog instead of sending their
+    /// full schemas on every request. Explicit allow-lists stay eager.
+    pub defer_optional_tools: bool,
     /// MCP tool exposure mode: auto (default), eager, or deferred.
     pub mcp_tools: McpToolsMode,
     /// In auto mode, defer MCP tools when their definitions exceed this token estimate.
@@ -661,6 +664,7 @@ impl Default for ToolConfig {
             enabled: Vec::new(),
             disabled: Vec::new(),
             disable_base_tools: false,
+            defer_optional_tools: true,
             mcp_tools: McpToolsMode::Auto,
             mcp_tools_token_threshold: 8_000,
         }

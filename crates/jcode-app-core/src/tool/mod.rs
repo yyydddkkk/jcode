@@ -34,6 +34,7 @@ pub(crate) mod session_search_index;
 mod side_panel;
 mod skill;
 mod todo;
+pub(crate) mod tool_catalog;
 mod webfetch;
 mod websearch;
 mod write;
@@ -449,6 +450,11 @@ impl Registry {
 
         // Per-session tools that need provider/registry references
         let session_tools_start = std::time::Instant::now();
+        Self::insert_tool(
+            &mut tools_map,
+            "tool_catalog",
+            tool_catalog::ToolCatalog::new(registry.downgrade()),
+        );
         Self::insert_tool(
             &mut tools_map,
             "batch",

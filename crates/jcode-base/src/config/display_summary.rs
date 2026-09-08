@@ -81,6 +81,7 @@ impl Config {
 - Enabled allow-list: {}
 - Disabled tools: {}
 - Disable base tools: {}
+- Defer optional tools: {}
 - MCP tools: {}
 - MCP auto threshold: {} tokens
 
@@ -246,6 +247,7 @@ impl Config {
                 effective_disabled_tools.join(", ")
             },
             self.tools.disable_base_tools,
+            self.tools.defer_optional_tools,
             self.tools.mcp_tools.as_str(),
             self.tools.mcp_tools_token_threshold,
             self.provider

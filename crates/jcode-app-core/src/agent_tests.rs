@@ -1413,6 +1413,78 @@ async fn agent_with_fake_mcp_surface(mode: crate::config::McpToolsMode, threshol
 }
 
 #[tokio::test]
+async fn optional_tools_exposure_is_smaller_and_discovery_preserves_locked_prefix() {
+    let _guard = crate::storage::lock_test_env();
+    let provider: Arc<dyn Provider> = Arc::new(NativeCompactionStreamProvider);
+    let registry = Registry::new(provider.clone()).await;
+    let mut agent = Agent::new(provider, registry);
+    agent.defer_optional_tools = false;
+    let eager = agent.tool_definitions().await;
+    assert!(eager.iter().any(|t| t.name == "gmail"));
+    assert!(!eager.iter().any(|t| t.name == "tool_catalog"));
+    agent.defer_optional_tools = true;
+    agent.unlock_tools();
+    let deferred = agent.tool_definitions().await;
+    assert!(deferred.iter().any(|t| t.name == "tool_catalog"));
+    assert!(deferred.iter().any(|t| t.name == "bash"));
+    assert!(
+        !deferred
+            .iter()
+            .any(|t| crate::tool::tool_catalog::is_optional(&t.name))
+    );
+    let eager_chars = ToolDefinition::aggregate_prompt_chars(&eager);
+    let deferred_chars = ToolDefinition::aggregate_prompt_chars(&deferred);
+    println!(
+        "Optional tool schemas: eager={eager_chars}, deferred={deferred_chars}, saved={} serialized chars",
+        eager_chars - deferred_chars
+    );
+    assert!(eager_chars > deferred_chars + 4000);
+    let described = agent
+        .execute_tool(
+            "tool_catalog",
+            serde_json::json!({"action":"describe","name":"gmail"}),
+        )
+        .await
+        .unwrap();
+    assert!(described.output.contains("input_schema"));
+    assert_eq!(
+        serde_json::to_value(agent.tool_definitions().await).unwrap(),
+        serde_json::to_value(&deferred).unwrap()
+    );
+}
+
+#[tokio::test]
+async fn optional_tools_explicit_allowlist_and_disabled_catalog_remain_eager() {
+    let _guard = crate::storage::lock_test_env();
+    let provider: Arc<dyn Provider> = Arc::new(NativeCompactionStreamProvider);
+    let registry = Registry::new(provider.clone()).await;
+    let mut agent = Agent::new(provider, registry);
+    agent.defer_optional_tools = true;
+    agent.allowed_tools = Some(["gmail".to_string()].into_iter().collect());
+    let defs = agent.tool_definitions_for_debug().await;
+    assert_eq!(
+        defs.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+        vec!["gmail"]
+    );
+    agent.allowed_tools = None;
+    agent.disabled_tools.insert("tool_catalog".to_string());
+    let defs = agent.tool_definitions_for_debug().await;
+    assert!(defs.iter().any(|t| t.name == "gmail"));
+    assert!(!defs.iter().any(|t| t.name == "tool_catalog"));
+    agent.disabled_tools.remove("tool_catalog");
+    agent.disabled_tools.insert("gmail".to_string());
+    let defs = agent.tool_definitions_for_debug().await;
+    let catalog = defs.iter().find(|t| t.name == "tool_catalog").unwrap();
+    assert!(
+        !catalog.input_schema["properties"]["name"]["enum"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == "gmail")
+    );
+}
+
+#[tokio::test]
 async fn mcp_exposure_modes_select_eager_or_fixed_definitions() {
     let _guard = crate::storage::lock_test_env();
 
